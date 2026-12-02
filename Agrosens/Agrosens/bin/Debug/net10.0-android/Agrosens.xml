@@ -32,6 +32,27 @@
         <member name="M:Agrosens.Services.DatabaseService.GetWeatherAsync">
             <summary>Lê o clima salvo localmente (funciona sem internet).</summary>
         </member>
+        <member name="T:Agrosens.Services.GeoMath">
+            <summary>
+            Geometria pura para áreas marcadas no mapa. Sem dependências Android.
+            Pontos são (lat, lng) em graus decimais.
+            </summary>
+        </member>
+        <member name="M:Agrosens.Services.GeoMath.AreaHectares(System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.Double,System.Double}})">
+            <summary>Área do polígono em hectares. 0 se houver menos de 3 pontos.</summary>
+        </member>
+        <member name="M:Agrosens.Services.GeoMath.Centroid(System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.Double,System.Double}})">
+            <summary>Média aritmética dos vértices.</summary>
+        </member>
+        <member name="M:Agrosens.Services.GeoMath.FormatHectares(System.Double)">
+            <summary>Formata hectares com 2 casas e vírgula decimal (pt-BR). Ex.: "12,34".</summary>
+        </member>
+        <member name="M:Agrosens.Services.GeoMath.ParsePoints(System.String)">
+            <summary>
+            Lê JSON no formato [[lat,lng],...]. Retorna null se o JSON for inválido
+            ou o formato estiver errado; lista vazia para "[]".
+            </summary>
+        </member>
         <member name="T:Agrosens.Services.DayWeather">
             <summary>Previsão de um dia (dados do Open-Meteo).</summary>
         </member>

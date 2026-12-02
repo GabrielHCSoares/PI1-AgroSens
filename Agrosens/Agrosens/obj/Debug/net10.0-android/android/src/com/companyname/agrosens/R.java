@@ -14049,8 +14049,8 @@ public final class R {
     public static final int listMode=0x7f080171;
     public static final int list_item=0x7f080172;
     public static final int m3_side_sheet=0x7f080173;
-    public static final int mapBtnRetry=0x7f080174;
-    public static final int mapCenterPin=0x7f080175;
+    public static final int mapAreaFazendaText=0x7f080174;
+    public static final int mapBtnRetry=0x7f080175;
     public static final int mapContainer=0x7f080176;
     public static final int mapError=0x7f080177;
     public static final int mapGaragemText=0x7f080178;

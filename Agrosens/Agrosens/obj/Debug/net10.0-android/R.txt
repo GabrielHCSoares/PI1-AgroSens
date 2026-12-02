@@ -4316,8 +4316,8 @@ int id linear 0x7f080170
 int id listMode 0x7f080171
 int id list_item 0x7f080172
 int id m3_side_sheet 0x7f080173
-int id mapBtnRetry 0x7f080174
-int id mapCenterPin 0x7f080175
+int id mapAreaFazendaText 0x7f080174
+int id mapBtnRetry 0x7f080175
 int id mapContainer 0x7f080176
 int id mapError 0x7f080177
 int id mapGaragemText 0x7f080178
