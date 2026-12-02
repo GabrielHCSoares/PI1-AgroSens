@@ -55,7 +55,6 @@ namespace Agrosens
         private FrameLayout? _btnCentral;
         private FrameLayout? _centralCircleBg;
         private WebView? _mapWebView;
-        private ImageView? _mapCenterPin;
         private TextView? _mapTipBanner;
         private TextView? _mapLocalizacaoSalvaText;
 
@@ -466,7 +465,6 @@ namespace Agrosens
                         var loading = mapaView.FindViewById<ProgressBar>(Resource.Id.mapLoading);
                         var errorView = mapaView.FindViewById<TextView>(Resource.Id.mapError);
                         var mapContainer = mapaView.FindViewById<FrameLayout>(Resource.Id.mapContainer);
-                        _mapCenterPin = mapaView.FindViewById<ImageView>(Resource.Id.mapCenterPin);
                         _mapTipBanner = mapaView.FindViewById<TextView>(Resource.Id.mapTipBanner);
                         _mapLocalizacaoSalvaText = mapaView.FindViewById<TextView>(Resource.Id.mapLocalizacaoSalva);
                         _mapAreaFazendaText = mapaView.FindViewById<TextView>(Resource.Id.mapAreaFazendaText);
@@ -3196,7 +3194,6 @@ namespace Agrosens
         {
             _mapGaragem = true;
             _mapFazenda = false;
-            if (_mapCenterPin != null) _mapCenterPin.Visibility = ViewStates.Gone;
             if (_mapTipBanner != null)
             {
                 _mapTipBanner.Text = "Toque no mapa para marcar os cantos da área da garagem. Arraste os pontos para ajustar.";
@@ -3287,7 +3284,6 @@ namespace Agrosens
         {
             _mapFazenda = true;
             _mapGaragem = false;
-            if (_mapCenterPin != null) _mapCenterPin.Visibility = ViewStates.Gone;
             if (_mapTipBanner != null)
             {
                 _mapTipBanner.Text = "Toque no mapa para marcar os cantos da fazenda. Arraste os pontos para ajustar.";
@@ -3389,16 +3385,6 @@ namespace Agrosens
                 Android.Util.Log.Error("AgroSensMap", "Falha ao salvar fazenda: " + ex);
                 Toast.MakeText(this, "Não foi possível salvar a área da fazenda.", ToastLength.Short)?.Show();
             }
-        }
-
-        private void InvalidateMapSizeNow()
-        {
-            if (_mapWebView == null) return;
-            try
-            {
-                _mapWebView.EvaluateJavascript("if(window.agroResize) window.agroResize();", null);
-            }
-            catch { }
         }
 
         private static bool TryParseMapJson(string s, out double lat, out double lng, out int zoom)

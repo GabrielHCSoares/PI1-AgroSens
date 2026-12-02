@@ -72,7 +72,7 @@
             android:gravity="center"
             android:visibility="gone" />
 
-        <!-- Dica: aparece quando não há localização salva -->
+        <!-- Dica: mostra orientações enquanto a área da fazenda ou da garagem está sendo editada -->
         <TextView
             android:id="@+id/mapTipBanner"
             android:layout_width="wrap_content"
@@ -84,21 +84,9 @@
             android:paddingTop="6dp"
             android:paddingEnd="10dp"
             android:paddingBottom="6dp"
-            android:text="Posicione o mapa na sua fazenda e toque em Salvar localização"
+            android:text=""
             android:textSize="12sp"
             android:textColor="#FFFFFF"
-            android:visibility="gone" />
-
-        <!-- Pino fixo no centro do mapa (mira, so aparece no modo de selecao, nao bloqueia gestos) -->
-        <ImageView
-            android:id="@+id/mapCenterPin"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_gravity="center"
-            android:src="@drawable/ic_farm_pin"
-            android:tint="#2E7D32"
-            android:clickable="false"
-            android:focusable="false"
             android:visibility="gone" />
 
         <!-- Botao Tentar novamente (erro de carregamento, escondido por padrão) -->

@@ -84,7 +84,11 @@ public static class GeoMath
                     p[0].ValueKind == JsonValueKind.Number &&
                     p[1].ValueKind == JsonValueKind.Number)
                 {
-                    result.Add((p[0].GetDouble(), p[1].GetDouble()));
+                    double lat = p[0].GetDouble();
+                    double lng = p[1].GetDouble();
+                    // 1e400 vira Infinity sem exceção; coordenada não finita é inválida.
+                    if (!double.IsFinite(lat) || !double.IsFinite(lng)) return null;
+                    result.Add((lat, lng));
                 }
                 else
                 {
@@ -93,7 +97,7 @@ public static class GeoMath
             }
             return result;
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or FormatException or OverflowException)
         {
             return null;
         }

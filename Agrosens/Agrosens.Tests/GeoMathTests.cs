@@ -77,6 +77,24 @@ public class GeoMathTests
     }
 
     [Fact]
+    public void FormatHectares_Zero_Retorna0Virgula00()
+    {
+        Assert.Equal("0,00", GeoMath.FormatHectares(0));
+    }
+
+    [Fact]
+    public void ParsePoints_Null_RetornaNull()
+    {
+        Assert.Null(GeoMath.ParsePoints(null));
+    }
+
+    [Fact]
+    public void ParsePoints_ValorForaDoRange_RetornaNull()
+    {
+        Assert.Null(GeoMath.ParsePoints("[[1e400,1]]"));
+    }
+
+    [Fact]
     public void ParsePoints_Vazio_RetornaListaVazia()
     {
         var pts = GeoMath.ParsePoints("[]");
