@@ -77,7 +77,7 @@ namespace Agrosens
         private const string PrefGarage = "garage_polygon";
 
         // Página do mapa (Google Maps JavaScript API). Placeholders __X__ são trocados em C#.
-        // Funções expostas ao app: agroResize, agroSetView, agroGetView e agroGarage* (área da garagem).
+        // Funções expostas ao app: agroResize, agroSetView, agroGetView, agroGarage* (área da garagem) e agroFarm* (área da fazenda).
         private const string MapHtmlTemplate = """
             <html>
             <head>
@@ -92,37 +92,43 @@ namespace Agrosens
             <div id='map'></div>
             <script>
             var G = { pts: [], poly: null, marks: [], edit: false };
+            var F = { pts: [], poly: null, marks: [], edit: false };
+            var GARAGE_STYLE = { stroke: '#E65100', fill: '#FF9800', zIndex: 2 };
+            var FARM_STYLE = { stroke: '#37474F', fill: '#37474F', zIndex: 1 };
 
-            function gRedraw() {
-              if (G.poly) { G.poly.setMap(null); G.poly = null; }
-              for (var i = 0; i < G.marks.length; i++) G.marks[i].setMap(null);
-              G.marks = [];
+            // Desenha a camada L (polígono + marcadores arrastáveis se em edição) com o estilo dado.
+            function drawLayer(L, style) {
+              if (L.poly) { L.poly.setMap(null); L.poly = null; }
+              for (var i = 0; i < L.marks.length; i++) L.marks[i].setMap(null);
+              L.marks = [];
               var map = window.mapObj;
               if (!map) return;
 
-              if (G.pts.length >= 2) {
-                G.poly = new google.maps.Polygon({
-                  paths: G.pts.map(function (p) { return { lat: p[0], lng: p[1] }; }),
-                  strokeColor: '#E65100', strokeWeight: 2,
-                  fillColor: '#FF9800', fillOpacity: 0.35,
-                  clickable: false, map: map
+              if (L.pts.length >= 2) {
+                L.poly = new google.maps.Polygon({
+                  paths: L.pts.map(function (p) { return { lat: p[0], lng: p[1] }; }),
+                  strokeColor: style.stroke, strokeWeight: 2,
+                  fillColor: style.fill, fillOpacity: 0.35,
+                  clickable: false, map: map, zIndex: style.zIndex
                 });
               }
-              if (G.edit) {
-                G.pts.forEach(function (p, i) {
+              if (L.edit) {
+                L.pts.forEach(function (p, i) {
                   var mk = new google.maps.Marker({
                     position: { lat: p[0], lng: p[1] }, map: map, draggable: true,
                     icon: { path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: '#FFFFFF',
-                            fillOpacity: 1, strokeColor: '#E65100', strokeWeight: 3 }
+                            fillOpacity: 1, strokeColor: style.stroke, strokeWeight: 3 }
                   });
                   mk.addListener('dragend', function (e) {
-                    G.pts[i] = [e.latLng.lat(), e.latLng.lng()];
-                    gRedraw();
+                    L.pts[i] = [e.latLng.lat(), e.latLng.lng()];
+                    drawLayer(L, style);
                   });
-                  G.marks.push(mk);
+                  L.marks.push(mk);
                 });
               }
             }
+            function gRedraw() { drawLayer(G, GARAGE_STYLE); }
+            function fRedraw() { drawLayer(F, FARM_STYLE); }
 
             function initMap() {
               var map = new google.maps.Map(document.getElementById('map'), {
@@ -141,7 +147,7 @@ namespace Agrosens
 
               // ----- Área da garagem (polígono marcado por toques) -----
               window.agroGarageLoad  = function (a) { G.pts = a || []; gRedraw(); };
-              window.agroGarageEdit  = function (b) { G.edit = !!b; gRedraw(); };
+              window.agroGarageEdit  = function (b) { G.edit = !!b; if (G.edit) F.edit = false; gRedraw(); fRedraw(); };
               window.agroGarageUndo  = function () { G.pts.pop(); gRedraw(); };
               window.agroGarageClear = function () { G.pts = []; gRedraw(); };
               window.agroGarageGet   = function () { return G.pts; };
@@ -151,13 +157,28 @@ namespace Agrosens
                 G.pts.forEach(function (p) { b.extend({ lat: p[0], lng: p[1] }); });
                 map.fitBounds(b, 80);
               };
+
+              // ----- Área da fazenda (cinza-escuro, abaixo da garagem) -----
+              window.agroFarmLoad  = function (a) { F.pts = a || []; fRedraw(); };
+              window.agroFarmEdit  = function (b) { F.edit = !!b; if (F.edit) G.edit = false; fRedraw(); gRedraw(); };
+              window.agroFarmUndo  = function () { F.pts.pop(); fRedraw(); };
+              window.agroFarmClear = function () { F.pts = []; fRedraw(); };
+              window.agroFarmGet   = function () { return F.pts; };
+              window.agroFarmFit   = function () {
+                if (F.pts.length < 2) return;
+                var b = new google.maps.LatLngBounds();
+                F.pts.forEach(function (p) { b.extend({ lat: p[0], lng: p[1] }); });
+                map.fitBounds(b, 80);
+              };
+
               map.addListener('click', function (e) {
-                if (!G.edit) return;
-                G.pts.push([e.latLng.lat(), e.latLng.lng()]);
-                gRedraw();
+                var pt = [e.latLng.lat(), e.latLng.lng()];
+                if (F.edit) { F.pts.push(pt); fRedraw(); }
+                else if (G.edit) { G.pts.push(pt); gRedraw(); }
               });
 
               window.agroGarageLoad(__GARAGE__);
+              window.agroFarmLoad(__FARM__);
             }
             window.gm_authFailure = function () {
               document.body.innerHTML = "<div class='erro'>Chave do Google Maps recusada.<br/>Verifique se a Maps JavaScript API está ativada e se o faturamento está configurado.</div>";
