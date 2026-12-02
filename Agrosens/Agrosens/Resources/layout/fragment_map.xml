@@ -154,6 +154,18 @@
             android:textStyle="bold"
             android:maxLines="2" />
 
+        <!-- Linha: área da fazenda (polígono) -->
+        <TextView
+            android:id="@+id/mapAreaFazendaText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Área da fazenda: não definida"
+            android:textSize="12sp"
+            android:textColor="#1B3A24"
+            android:textStyle="bold"
+            android:maxLines="2" />
+
         <!-- Linha: área da garagem -->
         <TextView
             android:id="@+id/mapGaragemText"
@@ -233,7 +245,7 @@
             android:drawableStart="@drawable/ic_farm_pin"
             android:drawablePadding="14dp"
             android:gravity="center_vertical"
-            android:text="Alterar localização"
+            android:text="Alterar fazenda"
             android:textSize="15sp"
             android:textColor="#1B3A24"
             android:background="?android:attr/selectableItemBackground"

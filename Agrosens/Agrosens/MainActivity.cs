@@ -59,9 +59,7 @@ namespace Agrosens
         private TextView? _mapTipBanner;
         private TextView? _mapLocalizacaoSalvaText;
 
-        private bool _mapSelecao = false;
         private AppCompatButton? _mapBtnSalvar;
-        private AppCompatButton? _mapBtnCancelar;
         private LinearLayout? _mapHeaderActions;
 
         private double _farmLat = -15.7801;
@@ -193,6 +191,7 @@ namespace Agrosens
         private const string PrefFarmLat = "farm_lat";
         private const string PrefFarmLng = "farm_lng";
         private const string PrefFarmZoom = "farm_zoom";
+        private const string PrefFarmPolygon = "farm_polygon";
 
         private AppTab _currentTab = AppTab.Home;
         private bool _isLoggedOut = false;
@@ -470,6 +469,7 @@ namespace Agrosens
                         _mapCenterPin = mapaView.FindViewById<ImageView>(Resource.Id.mapCenterPin);
                         _mapTipBanner = mapaView.FindViewById<TextView>(Resource.Id.mapTipBanner);
                         _mapLocalizacaoSalvaText = mapaView.FindViewById<TextView>(Resource.Id.mapLocalizacaoSalva);
+                        _mapAreaFazendaText = mapaView.FindViewById<TextView>(Resource.Id.mapAreaFazendaText);
                         _mapHeaderActions = mapaView.FindViewById<LinearLayout>(Resource.Id.mapHeaderActions);
                         SetupMapMenu(mapaView); // menu lateral "Mais opções" + garagem
 
@@ -512,30 +512,25 @@ namespace Agrosens
                             if (string.IsNullOrWhiteSpace(_garageJson)) _garageJson = "[]";
                             AtualizarTextoGaragem();
 
+                            // Área da fazenda salva (polígono [[lat,lng],...]); inválido = não definida
+                            _farmPolyJson = GetSharedPreferences("agrosens_map", FileCreationMode.Private)?.GetString(PrefFarmPolygon, "[]") ?? "[]";
+                            if (GeoMath.ParsePoints(_farmPolyJson) == null) _farmPolyJson = "[]";
+                            AtualizarTextoFazenda();
+
                             string html = MapHtmlTemplate
                                 .Replace("__KEY__", GoogleMapsApiKey)
                                 .Replace("__TYPE__", GoogleMapType)
                                 .Replace("__LAT__", latS)
                                 .Replace("__LNG__", lngS)
                                 .Replace("__ZOOM__", _farmZoom.ToString(CultureInfo.InvariantCulture))
-                                .Replace("__GARAGE__", _garageJson);
+                                .Replace("__GARAGE__", _garageJson)
+                                .Replace("__FARM__", _farmPolyJson);
 
                             void InvalidateMapSize()
                             {
                                 try
                                 {
                                     webView.EvaluateJavascript("if(window.agroResize) window.agroResize();", null);
-                                }
-                                catch { }
-                            }
-
-                            void ApplySavedView()
-                            {
-                                if (!_hasFarmLocation || _mapWebView == null) return;
-                                try
-                                {
-                                    _mapWebView.EvaluateJavascript(
-                                        $"if(window.agroSetView) window.agroSetView({latS},{lngS},{_farmZoom})", null);
                                 }
                                 catch { }
                             }
@@ -2997,10 +2992,14 @@ namespace Agrosens
         private bool _mapGaragem = false;
         private string _garageJson = "[]";
 
+        private TextView? _mapAreaFazendaText;
+        private bool _mapFazenda = false;
+        private string _farmPolyJson = "[]";
+
         private void SetupMapMenu(View mapaView)
         {
             // Sempre que a aba Mapa abre, volta ao estado normal
-            _mapSelecao = false;
+            _mapFazenda = false;
             _mapGaragem = false;
 
             _mapMenuOverlay = mapaView.FindViewById(Resource.Id.mapMenuOverlay);
@@ -3013,7 +3012,7 @@ namespace Agrosens
             mapaView.FindViewById(Resource.Id.mapMenuAlterar)!.Click += (s, e) =>
             {
                 FecharMenuMapa();
-                EntrarModoSelecao();
+                EntrarModoFazenda();
             };
             mapaView.FindViewById(Resource.Id.mapMenuIrFazenda)!.Click += (s, e) =>
             {
@@ -3109,28 +3108,33 @@ namespace Agrosens
                 return;
             }
 
-            if (_mapSelecao)
+            if (_mapFazenda)
             {
-                // Modo "Alterar localização": Confirmar | Cancelar
-                _mapBtnSalvar = NovoBotaoMapa("Confirmar", true, Resource.Drawable.ic_farm_pin);
-                _mapBtnSalvar.LayoutParameters = Lp(1f, 0, Dp(8));
-                _mapBtnSalvar.Click += MapBtnSalvar_Click;
+                // Modo "Selecionar fazenda": Salvar área | Desfazer | Cancelar
+                var salvarFazenda = NovoBotaoMapa("Salvar área", true, Resource.Drawable.ic_farm_pin);
+                salvarFazenda.LayoutParameters = Lp(1.3f, 0, Dp(6));
+                salvarFazenda.Click += (s, e) => SalvarFazenda();
 
-                _mapBtnCancelar = NovoBotaoMapa("Cancelar", false);
-                _mapBtnCancelar.LayoutParameters = Lp(1f, Dp(8), 0);
-                _mapBtnCancelar.Click += (s, e) => SairModoSelecao();
+                var desfazerFazenda = NovoBotaoMapa("Desfazer", false);
+                desfazerFazenda.LayoutParameters = Lp(1f, Dp(6), Dp(6));
+                desfazerFazenda.Click += (s, e) => _mapWebView?.EvaluateJavascript("if(window.agroFarmUndo) window.agroFarmUndo();", null);
 
-                _mapHeaderActions.AddView(_mapBtnSalvar);
-                _mapHeaderActions.AddView(_mapBtnCancelar);
+                var cancelarFazenda = NovoBotaoMapa("Cancelar", false);
+                cancelarFazenda.LayoutParameters = Lp(1f, Dp(6), 0);
+                cancelarFazenda.Click += (s, e) => SairModoFazenda(restaurar: true);
+
+                _mapHeaderActions.AddView(salvarFazenda);
+                _mapHeaderActions.AddView(desfazerFazenda);
+                _mapHeaderActions.AddView(cancelarFazenda);
                 return;
             }
 
             if (!_hasFarmLocation)
             {
-                // Primeira vez: só "Salvar localização"
-                _mapBtnSalvar = NovoBotaoMapa("Salvar localização", true, Resource.Drawable.ic_farm_pin);
+                // Primeira vez: só "Selecionar fazenda"
+                _mapBtnSalvar = NovoBotaoMapa("Selecionar fazenda", true, Resource.Drawable.ic_farm_pin);
                 _mapBtnSalvar.LayoutParameters = Lp(1f);
-                _mapBtnSalvar.Click += MapBtnSalvar_Click;
+                _mapBtnSalvar.Click += (s, e) => EntrarModoFazenda();
                 _mapHeaderActions.AddView(_mapBtnSalvar);
                 return;
             }
@@ -3191,7 +3195,7 @@ namespace Agrosens
         private void EntrarModoGaragem()
         {
             _mapGaragem = true;
-            _mapSelecao = false;
+            _mapFazenda = false;
             if (_mapCenterPin != null) _mapCenterPin.Visibility = ViewStates.Gone;
             if (_mapTipBanner != null)
             {
@@ -3268,31 +3272,123 @@ namespace Agrosens
             }
         }
 
-        private void EntrarModoSelecao()
+        // ---------- Selecionar fazenda (polígono marcado no mapa) ----------
+
+        private void AtualizarTextoFazenda()
         {
-            _mapSelecao = true;
-            if (_mapCenterPin != null)
-            {
-                _mapCenterPin.Visibility = ViewStates.Visible;
-                _mapCenterPin.Clickable = false;
-                _mapCenterPin.Focusable = false;
-            }
+            if (_mapAreaFazendaText == null) return;
+            var pts = GeoMath.ParsePoints(_farmPolyJson);
+            _mapAreaFazendaText.Text = pts != null && pts.Count >= 3
+                ? $"Área da fazenda: {GeoMath.FormatHectares(GeoMath.AreaHectares(pts))} ha"
+                : "Área da fazenda: não definida";
+        }
+
+        private void EntrarModoFazenda()
+        {
+            _mapFazenda = true;
+            _mapGaragem = false;
+            if (_mapCenterPin != null) _mapCenterPin.Visibility = ViewStates.Gone;
             if (_mapTipBanner != null)
             {
-                _mapTipBanner.Text = "Arraste o mapa até a sua fazenda e toque em Confirmar";
+                _mapTipBanner.Text = "Toque no mapa para marcar os cantos da fazenda. Arraste os pontos para ajustar.";
                 _mapTipBanner.Visibility = ViewStates.Visible;
             }
             CriarBotoesCabecalhoMapa();
-            InvalidateMapSizeNow();
+            _mapWebView?.EvaluateJavascript(
+                "if(window.agroFarmEdit){window.agroFarmEdit(true);window.agroFarmFit();}", null);
         }
 
-        private void SairModoSelecao()
+        private void SairModoFazenda(bool restaurar)
         {
-            _mapSelecao = false;
-            if (_mapCenterPin != null) _mapCenterPin.Visibility = ViewStates.Gone;
+            _mapFazenda = false;
             if (_mapTipBanner != null) _mapTipBanner.Visibility = ViewStates.Gone;
+            if (restaurar)
+                _mapWebView?.EvaluateJavascript($"if(window.agroFarmLoad) window.agroFarmLoad({_farmPolyJson});", null);
+            _mapWebView?.EvaluateJavascript("if(window.agroFarmEdit) window.agroFarmEdit(false);", null);
             CriarBotoesCabecalhoMapa();
-            InvalidateMapSizeNow();
+        }
+
+        private async void SalvarFazenda()
+        {
+            try
+            {
+                var bruto = await EvalJsAsync("window.agroFarmGet ? window.agroFarmGet() : null");
+                var json = (bruto ?? "null").Trim();
+                if (json == "null") json = "[]";
+
+                var pontos = GeoMath.ParsePoints(json);
+                if (pontos == null)
+                {
+                    Toast.MakeText(this, "Não foi possível ler a área marcada.", ToastLength.Short)?.Show();
+                    return;
+                }
+
+                var prefs = GetSharedPreferences("agrosens_map", FileCreationMode.Private);
+
+                if (pontos.Count == 0)
+                {
+                    if (GeoMath.ParsePoints(_farmPolyJson)?.Count >= 3)
+                    {
+                        // Sem pontos + já havia área salva: remove só o polígono (mantém farm_lat/lng)
+                        prefs?.Edit()?.Remove(PrefFarmPolygon)?.Apply();
+                        _farmPolyJson = "[]";
+                        AtualizarTextoFazenda();
+                        SairModoFazenda(restaurar: false);
+                        Toast.MakeText(this, "Área da fazenda removida", ToastLength.Short)?.Show();
+                    }
+                    else
+                    {
+                        Toast.MakeText(this, "Marque pelo menos 3 pontos no mapa.", ToastLength.Short)?.Show();
+                    }
+                    return;
+                }
+
+                if (pontos.Count < 3)
+                {
+                    Toast.MakeText(this, "Marque pelo menos 3 pontos para formar a área.", ToastLength.Short)?.Show();
+                    return;
+                }
+
+                var (centroLat, centroLng) = GeoMath.Centroid(pontos);
+
+                // Zoom atual do mapa (se não der para ler, mantém o último conhecido)
+                int zoom = _farmZoom;
+                var brutoView = await EvalJsAsync("window.agroGetView ? window.agroGetView() : null");
+                if (!string.IsNullOrWhiteSpace(brutoView))
+                {
+                    var sv = brutoView.Trim();
+                    if (sv.Length >= 2 && sv.StartsWith("\"") && sv.EndsWith("\""))
+                        sv = sv.Substring(1, sv.Length - 2);
+                    sv = sv.Replace("\\\"", "\"").Replace("\\\\", "\\");
+                    if (TryParseMapJson(sv, out _, out _, out var zoomLido)) zoom = zoomLido;
+                }
+
+                var ed = prefs?.Edit();
+                ed?.PutString(PrefFarmPolygon, json);
+                ed?.PutString(PrefFarmLat, centroLat.ToString(CultureInfo.InvariantCulture));
+                ed?.PutString(PrefFarmLng, centroLng.ToString(CultureInfo.InvariantCulture));
+                ed?.PutString(PrefFarmZoom, zoom.ToString(CultureInfo.InvariantCulture));
+                ed?.Apply();
+
+                _farmPolyJson = json;
+                _hasFarmLocation = true;
+                _farmLat = centroLat;
+                _farmLng = centroLng;
+                _farmZoom = zoom;
+
+                if (_mapLocalizacaoSalvaText != null)
+                    _mapLocalizacaoSalvaText.Text =
+                        $"Localização salva: {centroLat.ToString("F4", CultureInfo.InvariantCulture)}, {centroLng.ToString("F4", CultureInfo.InvariantCulture)}";
+                AtualizarTextoFazenda();
+                SairModoFazenda(restaurar: false);
+                _mapWebView?.EvaluateJavascript("if(window.agroFarmFit) window.agroFarmFit();", null);
+                Toast.MakeText(this, "Área da fazenda salva", ToastLength.Short)?.Show();
+            }
+            catch (Exception ex)
+            {
+                Android.Util.Log.Error("AgroSensMap", "Falha ao salvar fazenda: " + ex);
+                Toast.MakeText(this, "Não foi possível salvar a área da fazenda.", ToastLength.Short)?.Show();
+            }
         }
 
         private void InvalidateMapSizeNow()
@@ -3303,85 +3399,6 @@ namespace Agrosens
                 _mapWebView.EvaluateJavascript("if(window.agroResize) window.agroResize();", null);
             }
             catch { }
-        }
-
-        private void MapBtnSalvar_Click(object? sender, EventArgs e)
-        {
-            if (!_mapSelecao)
-                EntrarModoSelecao();
-            else
-                ConfirmarLocalizacao();
-        }
-
-        private async void ConfirmarLocalizacao()
-        {
-            try
-            {
-                if (_mapWebView == null)
-                {
-                    FalhaSalvar("WebView do mapa indisponível");
-                    return;
-                }
-
-                var tcs = new TaskCompletionSource<string?>();
-                _mapWebView.EvaluateJavascript(
-                    "window.agroGetView();",
-                    new MapValueCallback(v => tcs.SetResult(v?.ToString())));
-
-                var json = await tcs.Task;
-                if (string.IsNullOrWhiteSpace(json))
-                {
-                    FalhaSalvar("Centro do mapa não obtido");
-                    return;
-                }
-
-                var s = json.Trim();
-                if (s.Length >= 2 && s.StartsWith("\"") && s.EndsWith("\""))
-                    s = s.Substring(1, s.Length - 2);
-                s = s.Replace("\\\"", "\"").Replace("\\\\", "\\");
-
-                if (!TryParseMapJson(s, out var lat, out var lng, out var zoom))
-                {
-                    FalhaSalvar("Não foi possível ler o centro do mapa");
-                    return;
-                }
-
-                if (lat < -90 || lat > 90 || lng < -180 || lng > 180)
-                {
-                    FalhaSalvar("Coordenadas fora do intervalo válido");
-                    return;
-                }
-
-                var prefs = GetSharedPreferences("agrosens_map", FileCreationMode.Private);
-                bool jaTinha = prefs.Contains(PrefFarmLat);
-                if (jaTinha)
-                {
-                    var dlg = new AlertDialog.Builder(this);
-                    dlg.SetTitle("Substituir a localização salva?");
-                    dlg.SetMessage("Já existe uma localização da fazenda salva. Deseja sobrescrever?");
-                    dlg.SetPositiveButton("Salvar", (_s, _a) => SalvarLocalizacao(lat, lng, zoom));
-                    dlg.SetNegativeButton("Cancelar", (_s, _a) => { });
-                    dlg.Show();
-                }
-                else
-                {
-                    SalvarLocalizacao(lat, lng, zoom);
-                }
-            }
-            catch (Exception ex)
-            {
-                FalhaSalvar(ex.Message);
-            }
-        }
-
-        private void FalhaSalvar(string motivo)
-        {
-            try
-            {
-                Toast.MakeText(this, "Não foi possível salvar a localização", ToastLength.Short)?.Show();
-            }
-            catch { }
-            Android.Util.Log.Error("AgroSensMap", "Falha ao salvar localização: " + motivo);
         }
 
         private static bool TryParseMapJson(string s, out double lat, out double lng, out int zoom)
@@ -3404,38 +3421,6 @@ namespace Agrosens
             catch
             {
                 return false;
-            }
-        }
-
-        private void SalvarLocalizacao(double lat, double lng, int zoom)
-        {
-            try
-            {
-                var prefs = GetSharedPreferences("agrosens_map", FileCreationMode.Private);
-                var ed = prefs.Edit();
-                ed.PutString(PrefFarmLat, lat.ToString(CultureInfo.InvariantCulture));
-                ed.PutString(PrefFarmLng, lng.ToString(CultureInfo.InvariantCulture));
-                ed.PutString(PrefFarmZoom, zoom.ToString(CultureInfo.InvariantCulture));
-                ed.Apply();
-
-                _hasFarmLocation = true;
-                _farmLat = lat;
-                _farmLng = lng;
-                _farmZoom = zoom;
-
-                RunOnUiThread(() =>
-                {
-                    if (_mapTipBanner != null) _mapTipBanner.Visibility = ViewStates.Gone;
-                    SairModoSelecao();
-                    if (_mapLocalizacaoSalvaText != null)
-                        _mapLocalizacaoSalvaText.Text =
-                            $"Localização salva: {lat.ToString("F4", CultureInfo.InvariantCulture)}, {lng.ToString("F4", CultureInfo.InvariantCulture)}";
-                    Toast.MakeText(this, "Localização da fazenda salva", ToastLength.Short)?.Show();
-                });
-            }
-            catch (Exception ex)
-            {
-                Android.Util.Log.Error("AgroSensMap", ex.ToString());
             }
         }
 
